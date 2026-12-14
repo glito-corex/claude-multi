@@ -1,0 +1,91 @@
+{
+  "name": "claude-multi",
+  "productName": "Claude Multi",
+  "version": "1.0.0",
+  "description": "Claude.ai multi-comptes, multi-panneaux",
+  "author": "Claude Multi",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win",
+    "build:native": "cargo build --release --manifest-path native/Cargo.toml && node -e \"require('fs').copyFileSync('native/target/release/memguard.dll','memguard.node')\""
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^25.1.0"
+  },
+  "build": {
+    "appId": "com.claudemulti.app",
+    "productName": "Claude Multi",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "memguard.js",
+      "memguard.node",
+      "preload.js",
+      "ddg-bridge.js",
+      "index.html",
+      "style.css",
+      "renderer.js",
+      "sidebar.html",
+      "sidebar.js",
+      "settings.html",
+      "settings.js",
+      "menu.html",
+      "sleep.html",
+      "menu.js",
+      "common.js",
+      "icon.ico",
+      "icon.png",
+      "icon.svg",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "memguard.node"
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Claude Multi",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "mac": {
+      "icon": "icon.png"
+    },
+    "linux": {
+      "icon": "icon.png",
+      "target": [
+        "AppImage"
+      ]
+    }
+  }
+}

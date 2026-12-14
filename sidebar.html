@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Comptes</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sidebar">
+  <aside id="side">
+    <header id="top">
+      <button id="toggle" title="Comptes"></button>
+      <span id="title">Claude Multi</span>
+    </header>
+
+
+    <div id="panel">
+      <label id="searchWrap" class="field">
+        <span id="searchIc" class="field-ic"></span>
+        <input id="search" type="search" autocomplete="off" placeholder="Rechercher…" title="Compte ou titre de conversation (Ctrl+Maj+K)" />
+        <kbd class="field-kbd">Ctrl⇧K</kbd>
+      </label>
+
+      <section class="blk">
+        <h3 class="side-h"><span>Comptes</span><span id="accCount" class="side-n"></span></h3>
+        <div id="accounts"></div>
+        <div id="convs"></div>
+        <form id="addForm" class="inline-add" autocomplete="off">
+          <input id="newName" maxlength="40" placeholder="Nouveau compte…" />
+          <button type="submit" id="addAcc" title="Ajouter le compte"></button>
+        </form>
+      </section>
+
+      <section class="blk">
+        <h3 class="side-h"><span>Panneaux</span></h3>
+        <button id="addPane" class="wide"></button>
+        <button id="castBtn" class="wide" title="Un même message envoyé à plusieurs panneaux (Ctrl+Maj+E)"></button>
+      </section>
+
+      <section class="blk">
+        <h3 class="side-h"><span>Dispositions</span></h3>
+        <div id="layouts"></div>
+        <form id="layForm" class="inline-add" autocomplete="off">
+          <input id="layName" maxlength="40" placeholder="Nom de la disposition…" />
+          <button type="submit" id="layAdd" title="Enregistrer la disposition (comptes, cases, tailles)"></button>
+        </form>
+      </section>
+
+    </div>
+
+    <footer id="foot">
+      <button id="gear" title="Paramètres (Ctrl+,)"></button>
+      <div id="ram" title="">
+        <span id="ramTxt">– / – Go</span>
+        <span id="ramBar"><i id="ramFill"></i></span>
+      </div>
+    </footer>
+  </aside>
+  <script src="common.js"></script>
+  <script src="sidebar.js"></script>
+</body>
+</html>

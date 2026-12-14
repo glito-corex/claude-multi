@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Claude</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Page du shell : seulement les en-têtes des panneaux.
+       Le volet des comptes est une vue à part (sidebar.html) posée par-dessus les panneaux. -->
+  <div id="app">
+    <div id="heads"></div>
+    <div id="splits"></div>
+    <!-- barre « envoyer à plusieurs panneaux » (visible seulement quand elle est ouverte) -->
+    <div id="cast" hidden>
+      <div class="cast-top">
+        <span class="cast-title">Envoyer à plusieurs panneaux</span>
+        <div id="castChips"></div>
+        <label class="chk small" for="castReplace" title="Si une zone de saisie contient déjà du texte, le remplacer (sinon ce panneau est ignoré)">
+          <input id="castReplace" type="checkbox" /><span>Remplacer le brouillon</span>
+        </label>
+        <button id="castClose" class="icon-btn" title="Fermer (Ctrl+Maj+E)"></button>
+      </div>
+      <div class="cast-row">
+        <textarea id="castText" rows="2" maxlength="20000" placeholder="Message à envoyer aux panneaux cochés…  (Entrée : envoyer · Maj+Entrée : nouvelle ligne)"></textarea>
+        <button id="castSend" class="primary"></button>
+      </div>
+    </div>
+  </div>
+  <script src="common.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

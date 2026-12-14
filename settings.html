@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Paramètres</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="cfg">
+  <!-- fond assombri : couvre toute la fenêtre, donc aucun panneau ne peut être touché -->
+  <div id="backdrop"></div>
+
+  <div id="dlg" role="dialog" aria-modal="true" aria-label="Paramètres">
+    <nav id="tabs" role="tablist" aria-label="Catégories"></nav>
+
+    <main id="pane">
+      <header id="paneHead">
+        <h2 id="paneTitle"></h2>
+        <button id="cfgClose" class="icon-btn" title="Fermer (Échap)"></button>
+      </header>
+
+      <div id="pages">
+        <!-- ========== Apparence ========== -->
+        <section class="page" data-tab="appearance">
+          <div class="card">
+            <label class="set-row" for="themeSel">
+              <span>Thème</span>
+              <select id="themeSel">
+                <option value="system">Comme Windows</option>
+                <option value="dark">Sombre</option>
+                <option value="light">Clair</option>
+              </select>
+            </label>
+            <p class="hint tight">« Comme Windows » suit le mode clair / sombre du système. Le choix s'applique aussi aux pages Claude.</p>
+          </div>
+          <div class="card">
+            <div class="set-row"><span>Couleur d'accentuation</span></div>
+            <div class="accents" id="accents"></div>
+            <p class="hint tight">Utilisée pour le panneau actif, les boutons et les sélections.</p>
+          </div>
+        </section>
+
+        <!-- ========== Mémoire ========== -->
+        <section class="page" data-tab="memory">
+          <div class="card ramcard">
+            <div class="ram-big"><b id="ramBig">– / – Go</b><span>utilisés par l'app / mémoire du PC</span></div>
+            <div id="ramBar2"><i id="ramFill2"></i></div>
+            <div class="set-info" id="setInfo"></div>
+          </div>
+          <div class="card">
+            <p class="hint tight">
+              L'app n'a pas de limite fixe : elle peut grossir tant qu'il reste une réserve de RAM libre
+              pour Windows. Si une nouvelle fenêtre ou un nouveau renderer la ferait passer dessous,
+              seul celui-là est refusé (les autres ne sont jamais touchés).
+            </p>
+            <label class="set-row" for="resFrac">
+              <span>Réserve pour Windows</span>
+              <b id="resFracVal"></b>
+            </label>
+            <input id="resFrac" type="range" min="5" max="50" step="1" />
+            <div class="set-scale"><span>5 %</span><span>50 %</span></div>
+            <label class="set-row" for="resFloor">
+              <span>Réserve minimale</span>
+              <span class="num-wrap"><input id="resFloor" type="number" min="0" max="16" step="0.5" /> Go</span>
+            </label>
+            <button id="setReset" class="wide">Valeurs par défaut (15 %, 2 Go)</button>
+          </div>
+        </section>
+
+        <!-- ========== Veille ========== -->
+        <section class="page" data-tab="sleep">
+          <div class="card">
+            <label class="set-row" for="sleepSel">
+              <span>Mettre en veille après</span>
+              <select id="sleepSel">
+                <option value="0">Jamais</option>
+                <option value="5">5 min</option>
+                <option value="10">10 min</option>
+                <option value="15">15 min</option>
+                <option value="30">30 min</option>
+                <option value="60">1 h</option>
+              </select>
+            </label>
+            <p class="hint tight">
+              Un panneau inutilisé (ni survolé, ni tapé, ni en train de répondre) est déchargé pour rendre sa RAM.
+              Le compte et la session restent : un clic sur le panneau en veille le réveille sur la même conversation,
+              avec son défilement et son brouillon.
+            </p>
+          </div>
+          <div class="card">
+            <p class="hint tight">
+              <b>Panneau épinglé</b> (icône épingle de l'en-tête, ou <kbd>Ctrl+Maj+P</kbd>) : il ne part jamais en veille tout seul.
+              <br />Tu peux aussi mettre un panneau en veille ou le réveiller à la main avec <kbd>Ctrl+Maj+M</kbd>.
+            </p>
+          </div>
+        </section>
+
+        <!-- ========== Démarrage et session ========== -->
+        <section class="page" data-tab="startup">
+          <div class="card">
+            <h3>Arrière-plan</h3>
+            <label class="chk" for="trayChk">
+              <input id="trayChk" type="checkbox" />
+              <span>Fermer la dernière fenêtre = continuer en arrière-plan<br />
+                <small>Icône près de l'horloge ; les notifications « Claude a fini » continuent. Clic droit sur l'icône › Quitter pour fermer vraiment.</small></span>
+            </label>
+            <label class="chk" for="loginChk">
+              <input id="loginChk" type="checkbox" />
+              <span>Lancer avec Windows<br /><small>L'app démarre cachée, dans la zone de notification.</small></span>
+            </label>
+          </div>
+          <div class="card">
+            <h3>Session</h3>
+            <label class="chk" for="restoreChk">
+              <input id="restoreChk" type="checkbox" />
+              <span>Au lancement, rouvrir chaque compte sur sa dernière conversation<br />
+                <small>Au même endroit de la page, avec le brouillon en cours. Le brouillon est gardé en clair dans le dossier de données de l'app ; décocher efface ce qui a été gardé.</small></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- ========== Notifications ========== -->
+        <section class="page" data-tab="notifications">
+          <div class="card">
+            <label class="chk" for="notifyChk">
+              <input id="notifyChk" type="checkbox" />
+              <span>Me prévenir quand Claude a fini de répondre<br />
+                <small>Seulement pour un panneau que tu ne regardes pas (autre panneau, autre fenêtre, fenêtre cachée). Un clic sur la notification ramène au bon panneau.</small></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- ========== Adresse Duck ========== -->
+        <section class="page" data-tab="duck">
+          <div class="card" id="duckOut">
+            <h3>Compte DuckDuckGo</h3>
+            <p class="hint tight">Génère des adresses <b>@duck.com</b> qui redirigent vers ta vraie boîte mail (ex. pour créer un compte Claude sans donner ton Gmail).
+              Il faut déjà avoir activé la protection des e-mails DuckDuckGo (<i>duckduckgo.com/email</i>).</p>
+            <p class="hint tight">Clique ci-dessous : la vraie page de DuckDuckGo s'ouvre dans l'app, qui se fait passer pour l'extension DuckDuckGo
+              (la page l'exige). Connecte-toi comme dans ton navigateur : DuckDuckGo t'envoie lui-même le mail de connexion, que tu ouvres
+              dans ton navigateur. Dès que c'est validé, l'app le détecte, crée une première adresse et la fenêtre se ferme.
+              Ni mot de passe ni code ne passent par l'app.</p>
+            <div class="frow"><button type="button" id="duckWeb" class="btn primary">Se connecter sur duckduckgo.com</button><span id="duckWebMsg" class="msg"></span></div>
+            <details class="adv">
+              <summary>Autre méthode : par code (ne fonctionne pas toujours)</summary>
+              <form id="duckForm" autocomplete="off">
+                <div class="frow"><label for="duckUser">Ton adresse Duck PERSONNELLE (celle du compte, pas une adresse générée)</label>
+                  <span class="inl"><input id="duckUser" maxlength="80" placeholder="prenom" spellcheck="false" /><span class="suf">@duck.com</span></span></div>
+                <div class="frow"><button type="button" id="duckSend" class="btn">Envoyer le code</button><span id="duckSendMsg" class="msg"></span></div>
+                <div class="frow"><label for="duckCode">Colle ici le LIEN (ou les 4 mots) du mail « Your DuckDuckGo One-Time Passphrase »</label>
+                  <input id="duckCode" maxlength="2000" placeholder="https://duckduckgo.com/email/login?user=…&otp=…   ou   mot mot mot mot" spellcheck="false" /></div>
+                <div class="frow"><button type="submit" id="duckLogin" class="btn primary">Se connecter</button><span id="duckLoginMsg" class="msg"></span></div>
+              </form>
+            </details>
+          </div>
+          <div class="card" id="duckIn" hidden>
+            <h3>Connecté</h3>
+            <p class="hint tight" id="duckWho"></p>
+            <div class="frow"><button type="button" id="duckGen" class="btn primary">Générer une adresse</button>
+              <button type="button" id="duckOutBtn" class="btn">Se déconnecter</button><span id="duckMsg" class="msg"></span></div>
+            <div id="duckRecent"></div>
+            <p class="hint tight">Raccourci : <kbd>Ctrl+Maj+D</kbd> génère une adresse et la copie. Clic droit dans n'importe quel champ de saisie
+              (y compris dans une fenêtre de connexion) : « Générer une adresse Duck ici » l'insère directement.</p>
+          </div>
+        </section>
+
+        <!-- ========== Raccourcis ========== -->
+        <section class="page" data-tab="shortcuts">
+          <div class="card">
+            <h3>Panneaux</h3>
+            <div class="keys">
+              <div class="krow"><kbd>Ctrl+1…4</kbd><span>Aller au panneau 1 à 4</span></div>
+              <div class="krow"><kbd>Ctrl+Tab</kbd><span>Panneau suivant (Maj : précédent)</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+Entrée</kbd><span>Mode focus : agrandir / réduire le panneau actif</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+P</kbd><span>Épingler / détacher le panneau (jamais en veille)</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+M</kbd><span>Mettre en veille / réveiller le panneau actif</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Fenêtres et dispositions</h3>
+            <div class="keys">
+              <div class="krow"><kbd>Ctrl+N</kbd><span>Nouvelle fenêtre</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+1…9</kbd><span>Appliquer la disposition n° 1 à 9</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+B</kbd><span>Épingler / détacher le volet</span></div>
+              <div class="krow"><kbd>Ctrl+,</kbd><span>Ouvrir les paramètres</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Recherche et envoi</h3>
+            <div class="keys">
+              <div class="krow"><kbd>Ctrl+Maj+K</kbd><span>Rechercher un compte ou une conversation (aussi Ctrl+Maj+F)</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+E</kbd><span>Envoyer un message à plusieurs panneaux</span></div>
+              <div class="krow"><kbd>Ctrl+Maj+D</kbd><span>Nouvelle adresse Duck (@duck.com), copiée</span></div>
+            </div>
+            <p class="hint tight"><kbd>Ctrl+K</kbd> reste celui de claude.ai (sa propre recherche).</p>
+          </div>
+          <div class="card">
+            <h3>Zoom</h3>
+            <div class="keys">
+              <div class="krow"><kbd>Ctrl + molette</kbd><span>Zoom du panneau (mémorisé par compte)</span></div>
+              <div class="krow"><kbd>Ctrl +  −  0</kbd><span>Zoom avant / arrière / 100 %</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
