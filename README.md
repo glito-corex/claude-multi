@@ -4,6 +4,14 @@ Claude Multi is an independent desktop application created and maintained by **g
 
 It provides a multi-panel, multi-account desktop workspace for the official Claude website, with an optional DuckDuckGo Email Protection integration for Duck Addresses.
 
+## Project status
+
+Claude Multi is currently in **beta**. Bugs, unexpected behavior, and incomplete features may still occur. The application is still under development, so please keep this in mind when using it.
+
+## Languages
+
+The application is currently available in **French**. Support for additional languages is planned and will be added soon.
+
 ## Third-party services
 
 - **Claude (Anthropic):** Claude is the AI service used inside the application. Claude Multi loads the official https://claude.ai/ website; users sign in with their own Claude accounts.
