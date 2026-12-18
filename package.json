@@ -12,8 +12,8 @@
     "build:native": "cargo build --release --manifest-path native/Cargo.toml && node -e \"require('fs').copyFileSync('native/target/release/memguard.dll','memguard.node')\""
   },
   "devDependencies": {
-    "electron": "^45.7.0",
-    "electron-builder": "^25.1.0"
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
   },
   "build": {
     "appId": "com.claudemulti.app",
@@ -27,6 +27,7 @@
       "memguard.node",
       "preload.js",
       "ddg-bridge.js",
+      "duck.js",
       "index.html",
       "style.css",
       "renderer.js",

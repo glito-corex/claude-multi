@@ -6,7 +6,6 @@ const {
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const memguard = require('./memguard');
 
 /* ------------------------------------------------------------------ */
 /*  Identité de l'app (barre des tâches Windows + icône)               */
@@ -133,6 +132,8 @@ const DEFAULT_SETTINGS = {
   runInTray: true,                            // fermer la dernière fenêtre = rester en arrière-plan (icône près de l'horloge)
   openAtLogin: false,                         // lancer avec Windows
   restoreSession: true,                       // rouvrir la dernière conversation, au même défilement, avec le brouillon
+  memguardEnabled: true,                      // garde-fou mémoire (memguard.js + memguard.node) : off = jamais chargé
+  duckEnabled: true,                          // adresses Duck (duck.js) : off = jamais chargé
 };
 const MAX_LAYOUTS = 12;
 
@@ -219,15 +220,16 @@ function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
     runInTray: !(s && s.runInTray === false),
     openAtLogin: !!(s && s.openAtLogin === true),
     restoreSession: !(s && s.restoreSession === false),
+    memguardEnabled: !(s && s.memguardEnabled === false),
+    duckEnabled: !(s && s.duckEnabled === false),
   };
 }
 
 /* ------------------------------------------------------------------ */
-/*  Duck Address : générer une adresse @duck.com (comme l'extension)    */
+/*  Duck Address (code dans duck.js, chargé seulement si activé)        */
 /*  Le jeton ne quitte jamais le processus principal : les pages ne     */
 /*  voient que « connecté ou non » et le nom d'utilisateur.             */
 /* ------------------------------------------------------------------ */
-const DUCK_API = 'https://quack.duckduckgo.com/api';
 const duckClean = (u) => String(u || '').trim().toLowerCase().replace(/@duck\.com$/, '');
 const duckUserOk = (u) => /^[a-z0-9._-]{1,64}$/.test(u);
 
@@ -239,215 +241,20 @@ function sanitizeDuck(d) {
   return { user, token: d.token, enc: d.enc === true, recent };
 }
 
-function duckSave(user, token) {
-  let enc = false;
-  let tok = token;
-  try {
-    if (safeStorage && safeStorage.isEncryptionAvailable()) { tok = safeStorage.encryptString(token).toString('base64'); enc = true; }
-  } catch { /* jeton gardé tel quel */ }
-  state.duck = { user, token: tok, enc, recent: (state.duck && state.duck.user === user ? state.duck.recent : []) || [] };
-  scheduleSave();
-}
-
-function duckToken() {
-  const d = state.duck;
-  if (!d) return '';
-  try { return d.enc ? safeStorage.decryptString(Buffer.from(d.token, 'base64')) : d.token; } catch { return ''; }
-}
-
-const duckStatus = () => ({ connected: !!state.duck, user: state.duck ? state.duck.user : '', login: !!(duckWin && !duckWin.isDestroyed()), encrypted: !!(state.duck && state.duck.enc), recent: state.duck ? [...state.duck.recent] : [] });
-
-async function duckFetch(url, init) {
-  const f = globalThis.fetch;
-  if (typeof f !== 'function') throw new Error('network');
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 15000);
-  try { return await f(url, { ...init, signal: ctl.signal }); } finally { clearTimeout(t); }
-}
-
-/* Étape 1 : DuckDuckGo envoie un code à usage unique (« passphrase ») à l'adresse privée de l'utilisateur. */
-async function duckRequestCode(userRaw) {
-  const user = duckClean(userRaw);
-  if (!duckUserOk(user)) return { ok: false, error: 'user' };
-  try {
-    const r = await duckFetch(`${DUCK_API}/auth/loginlink?${new URLSearchParams({ user })}`);
-    return r.ok ? { ok: true } : { ok: false, error: r.status === 404 ? 'user' : 'network' };
-  } catch { return { ok: false, error: 'network' }; }
-}
-
-/* Étape 2 : le code contre un jeton. */
-async function duckLogin(userRaw, codeRaw) {
-  const user = duckClean(userRaw);
-  // le mail de DuckDuckGo contient soit 4 mots, soit un lien « …/email/login?user=…&otp=mot-mot-mot-mot » : les deux sont acceptés
-  let rawCode = String(codeRaw || '').trim();
-  if (rawCode.length > 2000) return { ok: false, error: 'code' };
-  const linkM = /[?&]otp=([^&\s#]+)/i.exec(rawCode);
-  if (linkM) { try { rawCode = decodeURIComponent(linkM[1].replace(/\+/g, ' ')); } catch { rawCode = linkM[1]; } }
-  const otp = rawCode.toLowerCase().split(/[\s,+\-_.]+/).filter(Boolean).join(' ');
-  if (!duckUserOk(user)) return { ok: false, error: 'user' };
-  if (!otp || otp.length > 200) return { ok: false, error: 'code' };
-  try {
-    const r = await duckFetch(`${DUCK_API}/auth/login?${new URLSearchParams({ user, otp })}`);
-    if (!r.ok) return { ok: false, error: r.status === 401 || r.status === 400 || r.status === 404 ? 'code' : 'network' };
-    const j = await r.json();
-    if (!j || typeof j.token !== 'string' || !/^[a-z0-9]{1,512}$/i.test(j.token)) return { ok: false, error: 'code' };
-    // le jeton de connexion s'échange contre le jeton d'accès (celui qui sert à créer les adresses)
-    let access = j.token;
-    try {
-      const d = await duckFetch(`${DUCK_API}/email/dashboard`, { headers: { Authorization: `Bearer ${j.token}` } });
-      if (d.ok) { const dj = await d.json(); if (dj && typeof dj.access_token === 'string' && /^[a-z0-9]{1,512}$/i.test(dj.access_token)) access = dj.access_token; }
-    } catch { /* on garde le jeton de connexion */ }
-    duckSave(user, access);
-    return { ok: true };
-  } catch { return { ok: false, error: 'network' }; }
-}
-
-function duckLogout() { state.duck = null; scheduleSave(); }
-
-/* POST sur l'API des adresses avec un jeton donné. */
-async function duckPost(token) {
-  try {
-    const r = await duckFetch(`${DUCK_API}/email/addresses`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } });
-    if (r.status === 401) return { ok: false, error: 'notconnected' };
-    if (!r.ok) return { ok: false, error: 'network' };
-    const j = await r.json();
-    const a = j && typeof j.address === 'string' ? j.address.trim().toLowerCase().replace(/@duck\.com$/, '') : '';
-    if (!/^[a-z0-9-]{1,40}$/.test(a)) return { ok: false, error: 'network' };
-    return { ok: true, address: `${a}@duck.com` };
-  } catch { return { ok: false, error: 'network' }; }
-}
-
-const duckRemember = (address) => {
-  if (state.duck) state.duck.recent = [address, ...state.duck.recent.filter((x) => x !== address)].slice(0, 8);
-  scheduleSave();
-};
-
-/* Une nouvelle adresse privée : <alias>@duck.com */
-async function duckNewAddress() {
-  const token = duckToken();
-  if (!token) return { ok: false, error: 'notconnected' };
-  const r = await duckPost(token);
-  if (r.ok) duckRemember(r.address);
-  else if (r.error === 'notconnected') duckLogout();
-  return r;
-}
-
-/* Connexion par la VRAIE page de DuckDuckGo : l'utilisateur s'y connecte comme dans son navigateur ;
-   on lit le jeton dans les requêtes que la page envoie elle-même à l'API (aucun mot de passe ni code ne passe par nous). */
-let duckWin = null;
-function duckOpenLogin(ws) {
-  if (duckWin && !duckWin.isDestroyed()) { try { duckWin.show(); duckWin.focus(); } catch { /* ignore */ } return; }
-  const ses = session.fromPartition('persist:duck-login');
-  try { if (UA) ses.setUserAgent(UA); } catch { /* ignore */ }
-  const win = new BrowserWindow({
-    width: 600, height: 780, minWidth: 420, minHeight: 520,
-    title: 'Connexion DuckDuckGo', autoHideMenuBar: true,
-    ...(alive(ws) ? { parent: ws.win } : {}),
-    backgroundColor: THEME_BG[themeName()].bg,
-    webPreferences: { preload: path.join(__dirname, 'ddg-bridge.js'), partition: 'persist:duck-login', sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, devTools: false, spellcheck: false },
-  });
-  duckWin = win;
-  try { win.setMenuBarVisibility(false); } catch { /* ignore */ }
-  harden(win.webContents, () => win, true);
-  let busy = false;
-  const seen = new Set();
-  const onHeaders = (details, cb) => {
-    const h = (details && details.requestHeaders) || {};
-    const auth = String(h.Authorization || h.authorization || '');
-    const m = /^Bearer\s+([A-Za-z0-9]{8,512})$/.exec(auth);
-    if (m && !busy && !seen.has(m[1])) {
-      seen.add(m[1]);
-      busy = true;
-      setImmediate(async () => {
-        try { await duckAdopt(m[1], ws, win); } finally { busy = false; }
-      });
-    }
-    cb({ requestHeaders: h });
-  };
-  try { ses.webRequest.onBeforeSendHeaders({ urls: ['https://quack.duckduckgo.com/*'] }, onHeaders); } catch { /* ignore */ }
-  win.on('closed', () => {
-    try { ses.webRequest.onBeforeSendHeaders(null); } catch { /* ignore */ }
-    if (duckWin === win) duckWin = null;
-  });
-  win.loadURL('https://duckduckgo.com/email/settings/autofill').catch(() => {});
-}
-
-/* Poignée de main avec la page (voir ddg-bridge.js) : seuls la fenêtre de connexion, sur duckduckgo.com/email, sont écoutés. */
-function duckBridgeSender(e) {
-  if (!duckWin || duckWin.isDestroyed() || e.sender !== duckWin.webContents) return false;
-  try { const u = new URL(e.sender.getURL()); return u.origin === 'https://duckduckgo.com' && u.pathname.startsWith('/email'); } catch { return false; }
-}
-
-async function duckBridgeUser(e, data) {
-  if (!duckBridgeSender(e) || !data || typeof data !== 'object') return { ok: false };
-  const token = String(data.token || '');
-  const user = duckClean(data.userName);
-  if (!/^[a-z0-9]{8,512}$/i.test(token) || !user || !duckUserOk(user)) return { ok: false };
-  const r = await duckPost(token);
-  if (!r.ok) return { ok: false };
-  duckSave(user, token);
-  duckRemember(r.address);
-  try { clipboard.writeText(r.address); } catch { /* ignore */ }
-  try {
-    const n = new Notification({ title: 'DuckDuckGo connecté', body: `Connecté (${user}@duck.com). Adresse créée : ${r.address} — copiée.`, silent: true });
-    liveNotifs.add(n); n.on('close', () => liveNotifs.delete(n)); n.show();
-  } catch { /* ignore */ }
-  const w = duckWin;
-  setTimeout(() => { try { if (w && !w.isDestroyed()) w.close(); } catch { /* ignore */ } }, 1500);   // le temps que la page affiche « connecté »
-  pushAll();
-  for (const x of workspaces) if (alive(x) && x.settingsView) pushCfg(x);
-  return { ok: true };
-}
-
-/* Un jeton vu dans la page : on vérifie qu'il sert bien à créer des adresses (au besoin après l'échange « dashboard »). */
-async function duckAdopt(token, ws, win) {
-  let access = token;
-  let r = await duckPost(access);
-  if (!r.ok && r.error === 'notconnected') {
-    try {
-      const d = await duckFetch(`${DUCK_API}/email/dashboard`, { headers: { Authorization: `Bearer ${token}` } });
-      if (d.ok) {
-        const dj = await d.json();
-        if (dj && typeof dj.access_token === 'string' && /^[a-z0-9]{1,512}$/i.test(dj.access_token)) { access = dj.access_token; r = await duckPost(access); }
-      }
-    } catch { /* ignore */ }
+/* Le module Duck (duck.js) n'est chargé que si le réglage est activé ; sinon : null et rien n'est exécuté. */
+let duckMod = null;
+function duckApi() {
+  if (!state.settings.duckEnabled) return null;
+  if (!duckMod) {
+    duckMod = require('./duck').create({
+      state, scheduleSave, pushAll, pushCfg, alive, workspaces, openSettings, harden, liveNotifs,
+      themeBg: () => THEME_BG[themeName()].bg,
+      userAgent: () => UA,
+    });
   }
-  if (!r.ok) return false;
-  duckSave('', access);
-  duckRemember(r.address);
-  try { clipboard.writeText(r.address); } catch { /* ignore */ }
-  try {
-    const n = new Notification({ title: 'DuckDuckGo connecté', body: `Une première adresse a été créée : ${r.address} (copiée).`, silent: true });
-    liveNotifs.add(n); n.on('close', () => liveNotifs.delete(n)); n.show();
-  } catch { /* ignore */ }
-  try { if (win && !win.isDestroyed()) win.close(); } catch { /* ignore */ }
-  pushAll();
-  if (alive(ws)) pushCfg(ws);
-  return true;
+  return duckMod;
 }
-
-let duckBusy = false;
-/* Génère, copie dans le presse-papiers et (si on donne un webContents) insère dans le champ sélectionné. */
-async function duckGenerate(ws, wc) {
-  if (!state.duck) { if (alive(ws)) openSettings(ws, 'duck'); return { ok: false, error: 'notconnected' }; }
-  if (duckBusy) return { ok: false, error: 'busy' };
-  duckBusy = true;
-  try {
-    const r = await duckNewAddress();
-    if (r.ok) {
-      try { clipboard.writeText(r.address); } catch { /* ignore */ }
-      if (wc && !(typeof wc.isDestroyed === 'function' && wc.isDestroyed())) { try { wc.insertText(r.address); } catch { /* ignore */ } }
-      try {
-        const n = new Notification({ title: 'Adresse Duck créée', body: `${r.address} — copiée dans le presse-papiers.`, silent: true });
-        liveNotifs.add(n); n.on('close', () => liveNotifs.delete(n)); n.show();
-      } catch { /* ignore */ }
-    } else if (r.error === 'notconnected' && alive(ws)) {
-      openSettings(ws, 'duck');
-    }
-    pushAll();
-    return r;
-  } finally { duckBusy = false; }
-}
+const DUCK_OFF = { enabled: false, connected: false, user: '', login: false, encrypted: false, recent: [] };
 
 /* Dernière conversation d'un compte : adresse, défilement (px depuis le bas) et brouillon en cours. */
 function sanitizeLast(l) {
@@ -542,6 +349,20 @@ const winFocused = (ws) => alive(ws) && (typeof ws.win.isFocused === 'function' 
 /*  (voir memguard.js). On refuse seulement ce que l'utilisateur vient   */
 /*  d'ouvrir ; rien d'autre n'est fermé.                                 */
 /* ------------------------------------------------------------------ */
+/* memguard.js (et memguard.node) ne sont chargés QUE si le réglage « Garde-fou mémoire » est activé.
+   Désactivé : on autorise tout, aucune mesure, aucun module en mémoire. */
+let memguardMod = null;
+const memguard = {
+  mod() {
+    if (!state.settings.memguardEnabled) return null;
+    if (!memguardMod) memguardMod = require('./memguard');
+    return memguardMod;
+  },
+  setLimits(...a) { const m = memguard.mod(); if (m) m.setLimits(...a); },
+  check() { const m = memguard.mod(); return m ? m.check() : { ok: true, disabled: true }; },
+  guard(w) { const m = memguard.mod(); return m ? m.guard(w) : true; },
+  info() { const m = memguard.mod(); return m ? m.info() : { disabled: true }; },
+};
 // réserve laissée à Windows : state.settings (défaut 15 % de la RAM, au moins 2 Go ; réglable dans le volet)
 const applyMemSettings = () => memguard.setLimits(state.settings.reserveFraction, state.settings.reserveFloorGB * 1024 ** 3);
 let memNoticeOpen = false;
@@ -858,13 +679,15 @@ function harden(wc, getOwner, popup = false) {
   wc.on('context-menu', (_e, p) => {
     const t = [];
     if (p.isEditable) {
-      t.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' });
-      const owner = typeof getOwner === 'function' ? getOwner() : null;
-      const wsOwner = workspaces.find((w) => alive(w) && w.win === owner) || workspaces.find((w) => alive(w));
-      t.push({
-        label: state.duck ? 'Générer une adresse Duck ici' : 'Adresse Duck : se connecter…',
-        click: () => { if (wsOwner) duckGenerate(wsOwner, wc); },
-      });
+      t.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
+      if (state.settings.duckEnabled) {
+        const owner = typeof getOwner === 'function' ? getOwner() : null;
+        const wsOwner = workspaces.find((w) => alive(w) && w.win === owner) || workspaces.find((w) => alive(w));
+        t.push({ type: 'separator' }, {
+          label: state.duck ? 'Générer une adresse Duck ici' : 'Adresse Duck : se connecter…',
+          click: () => { const d = duckApi(); if (d && wsOwner) d.generate(wsOwner, wc); },
+        });
+      }
     }
     else if (p.selectionText) t.push({ role: 'copy' });
     if (p.linkURL) t.push({ label: 'Copier le lien', click: () => clipboard.writeText(p.linkURL) });
@@ -1115,7 +938,7 @@ function cfgPayload(ws) {
     theme: themeName(),
     accent: state.settings.accent,
     ram: memguard.info(),
-    duck: duckStatus(),
+    duck: duckMod && state.settings.duckEnabled ? { enabled: true, ...duckMod.status() } : { ...DUCK_OFF, enabled: !!state.settings.duckEnabled, connected: !!(state.settings.duckEnabled && state.duck), user: state.settings.duckEnabled && state.duck ? state.duck.user : '', recent: state.settings.duckEnabled && state.duck ? [...state.duck.recent] : [] },
     tab: ws ? ws.settingsTab : 'appearance',
   };
 }
@@ -2011,8 +1834,8 @@ function shortcut(ws, input) {
     actions.toggleFocusMode(ws);
   } else if (shift && key === 'p') {
     actions.togglePin(ws, ws.focus);
-  } else if (shift && key === 'd') {
-    duckGenerate(ws, null);                          // nouvelle adresse Duck, copiée dans le presse-papiers
+  } else if (shift && key === 'd' && state.settings.duckEnabled) {
+    duckApi().generate(ws, null);                          // nouvelle adresse Duck, copiée dans le presse-papiers
   } else if (shift && key === 'e') {
     actions.castToggle(ws);
   } else if (shift && d >= 1 && d <= 9) {          // Ctrl+Maj+1…9 : disposition n° d
@@ -2423,7 +2246,12 @@ const actions = {
     if (!patch || typeof patch !== 'object') return;
     const before = state.settings;
     state.settings = sanitizeSettings({ ...state.settings, ...patch }, before);   // valeur invalide : on garde l'ancienne
+    if (!before.memguardEnabled && state.settings.memguardEnabled) {      // réactivé : on suit les fenêtres déjà ouvertes
+      const m = memguard.mod();
+      if (m) for (const w of workspaces) if (alive(w)) { try { m.guard(w.win); } catch { /* ignore */ } }
+    }
     applyMemSettings();
+    if (before.duckEnabled && !state.settings.duckEnabled && duckMod) duckMod.closeLogin();
     if (before.theme !== state.settings.theme || before.accent !== state.settings.accent) applyTheme();
     if (before.runInTray !== state.settings.runInTray) ensureTray();
     if (before.openAtLogin !== state.settings.openAtLogin) applyLogin();
@@ -2844,23 +2672,44 @@ if (!app.requestSingleInstanceLock()) {
       pushAll();
       return alive(ws) ? cfgPayload(ws) : null;
     });
-    ipcMain.handle('cfg:duckCode', async (e, user) => (ofSettings(e) ? duckRequestCode(user) : null));
+    // Duck : rien n'est chargé tant que le réglage est coupé ; ces appels répondent « désactivé »
+    const duckOff = { ok: false, error: 'disabled' };
+    ipcMain.handle('cfg:duckCode', async (e, user) => {
+      if (!ofSettings(e)) return null;
+      const d = duckApi();
+      return d ? d.requestCode(user) : duckOff;
+    });
     ipcMain.handle('cfg:duckLogin', async (e, user, code) => {
       const ws = ofSettings(e);
       if (!ws) return null;
-      const r = await duckLogin(user, code);
+      const d = duckApi();
+      if (!d) return duckOff;
+      const r = await d.login(user, code);
       pushAll();
       if (alive(ws)) pushCfg(ws);
       return r;
     });
-    ipcMain.handle('duckbridge:state', (e) => (duckBridgeSender(e) ? { signedIn: !!(state.duck && state.duck.user), userName: state.duck ? state.duck.user : '' } : null));
-    ipcMain.handle('duckbridge:user', (e, data) => duckBridgeUser(e, data));
-    ipcMain.handle('duckbridge:logout', (e) => { if (!duckBridgeSender(e)) return null; duckLogout(); pushAll(); for (const x of workspaces) if (alive(x) && x.settingsView) pushCfg(x); return { ok: true }; });
-    ipcMain.handle('cfg:duckOpenLogin', (e) => { const ws = ofSettings(e); if (!ws) return null; duckOpenLogin(ws); return { ok: true }; });
+    ipcMain.handle('duckbridge:state', (e) => (duckMod && duckMod.bridgeSender(e) ? { signedIn: !!(state.duck && state.duck.user), userName: state.duck ? state.duck.user : '' } : null));
+    ipcMain.handle('duckbridge:user', (e, data) => (duckMod ? duckMod.bridgeUser(e, data) : null));
+    ipcMain.handle('duckbridge:logout', (e) => {
+      if (!duckMod || !duckMod.bridgeSender(e)) return null;
+      duckMod.logout(); pushAll();
+      for (const x of workspaces) if (alive(x) && x.settingsView) pushCfg(x);
+      return { ok: true };
+    });
+    ipcMain.handle('cfg:duckOpenLogin', (e) => {
+      const ws = ofSettings(e);
+      if (!ws) return null;
+      const d = duckApi();
+      if (!d) return duckOff;
+      d.openLogin(ws);
+      return { ok: true };
+    });
     ipcMain.handle('cfg:duckLogout', (e) => {
       const ws = ofSettings(e);
       if (!ws) return null;
-      duckLogout();
+      if (!state.settings.duckEnabled) return duckOff;
+      if (duckMod) duckMod.logout(); else { state.duck = null; scheduleSave(); }
       pushAll();
       pushCfg(ws);
       return { ok: true };
@@ -2868,8 +2717,10 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('cfg:duckGenerate', async (e) => {
       const ws = ofSettings(e);
       if (!ws) return null;
+      const d = duckApi();
+      if (!d) return duckOff;
       if (!state.duck) return { ok: false, error: 'notconnected' };
-      const r = await duckGenerate(ws, null);
+      const r = await d.generate(ws, null);
       if (alive(ws)) pushCfg(ws);
       return r;
     });

@@ -70,6 +70,8 @@ body.sidebar { background: var(--side); }
 #ram.warn #ramTxt { color: var(--accent); }
 #ram.crit #ramTxt { color: #ff9c8d; }
 #ramTxt { white-space: nowrap; }
+#ram.off #ramBar { display: none; }
+#ram.off { align-items: flex-end; opacity: .7; }
 #ramBar { width: 100%; height: 4px; border-radius: 2px; background: var(--inset); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
 #ramFill { display: block; height: 100%; width: 0; background: #6b8f71; border-radius: 2px; transition: width .4s ease, background .2s; }
 #ram.warn #ramFill { background: var(--accent); }

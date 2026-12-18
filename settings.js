@@ -56,7 +56,7 @@ $('tabs').addEventListener('keydown', (e) => {
 /* ---------------- mémoire ---------------- */
 function renderRam() {
   const R = C && C.ram;
-  if (!R || !R.total) {
+  if (!R || R.disabled || !R.total) {
     $('ramBig').textContent = '– / – Go';
     $('setInfo').textContent = '';
     return;
@@ -108,6 +108,13 @@ function sync() {
       onclick: () => api.cfgSet({ accent: id }),
     })));
   }
+  const memOn = s.memguardEnabled !== false;
+  const duckOn = s.duckEnabled !== false;
+  if (document.activeElement !== $('memChk')) $('memChk').checked = memOn;
+  if (document.activeElement !== $('duckChk')) $('duckChk').checked = duckOn;
+  $('memBody').hidden = !memOn;
+  $('memOffNote').hidden = memOn;
+  $('duckBody').hidden = !duckOn;
   renderRam();
   renderDuck();
 }
@@ -130,6 +137,8 @@ chg('loginChk', 'openAtLogin', (el) => el.checked);
 chg('restoreChk', 'restoreSession', (el) => el.checked);
 chg('sleepSel', 'sleepMinutes', (el) => Number(el.value));
 chg('notifyChk', 'notifyDone', (el) => el.checked);
+chg('memChk', 'memguardEnabled', (el) => el.checked);
+chg('duckChk', 'duckEnabled', (el) => el.checked);
 
 on('resFrac', 'input', () => { sync(); sendReserve(); });
 on('resFloor', 'input', sendReserve);
@@ -155,7 +164,7 @@ const duckMsg = (id, text, bad) => { const el = $(id); el.textContent = text || 
 
 function renderDuck() {
   const d = C && C.duck;
-  if (!d) return;
+  if (!d || !d.enabled) return;
   $('duckOut').hidden = d.connected;
   $('duckIn').hidden = !d.connected;
   if (!d.connected) return;

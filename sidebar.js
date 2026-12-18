@@ -406,6 +406,8 @@ const fmt = (bytes, d = 1) => (bytes / GB).toFixed(d).replace('.', ',');
 
 function renderRam() {
   const box = $('ram');
+  box.classList.toggle('off', !!(R && R.disabled));
+  if (R && R.disabled) { $('ramTxt').textContent = 'Suivi RAM désactivé'; box.title = 'Garde-fou mémoire désactivé (Paramètres › Mémoire)'; box.classList.remove('warn', 'crit'); return; }
   if (!R || !R.total) { $('ramTxt').textContent = '– / – Go'; return; }
   $('ramTxt').textContent = `${fmt(R.appUsed)} / ${Math.round(R.total / GB)} Go`;
   const ratio = R.budget > 0 ? R.appUsed / R.budget : 1;       // part du plafond actuel déjà consommée

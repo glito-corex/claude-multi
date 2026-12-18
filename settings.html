@@ -43,6 +43,16 @@
 
         <!-- ========== Mémoire ========== -->
         <section class="page" data-tab="memory">
+          <div class="card">
+            <label class="chk" for="memChk">
+              <input id="memChk" type="checkbox" />
+              <span>Activer le garde-fou mémoire<br />
+                <small>Surveille la RAM libre et refuse d'ouvrir un renderer ou une fenêtre de plus quand il ne resterait plus assez de réserve pour Windows.
+                  Désactivé : le module (<i>memguard.js</i> et <i>memguard.node</i>) n'est jamais chargé, rien n'est mesuré ni refusé, et la RAM n'est plus affichée.</small></span>
+            </label>
+            <p class="hint tight" id="memOffNote" hidden>Garde-fou désactivé. Si tu l'avais activé pendant cette session, la mémoire du module n'est libérée qu'au prochain démarrage de l'app.</p>
+          </div>
+          <div id="memBody">
           <div class="card ramcard">
             <div class="ram-big"><b id="ramBig">– / – Go</b><span>utilisés par l'app / mémoire du PC</span></div>
             <div id="ramBar2"><i id="ramFill2"></i></div>
@@ -65,6 +75,7 @@
               <span class="num-wrap"><input id="resFloor" type="number" min="0" max="16" step="0.5" /> Go</span>
             </label>
             <button id="setReset" class="wide">Valeurs par défaut (15 %, 2 Go)</button>
+          </div>
           </div>
         </section>
 
@@ -133,6 +144,15 @@
 
         <!-- ========== Adresse Duck ========== -->
         <section class="page" data-tab="duck">
+          <div class="card">
+            <label class="chk" for="duckChk">
+              <input id="duckChk" type="checkbox" />
+              <span>Activer les adresses Duck<br />
+                <small>Génération d'adresses @duck.com (raccourci Ctrl+Maj+D, clic droit dans un champ de saisie, connexion DuckDuckGo).
+                  Désactivé : le code Duck (<i>duck.js</i>) n'est jamais chargé, le raccourci et l'entrée du clic droit disparaissent. Ton compte reste enregistré pour plus tard.</small></span>
+            </label>
+          </div>
+          <div id="duckBody">
           <div class="card" id="duckOut">
             <h3>Compte DuckDuckGo</h3>
             <p class="hint tight">Génère des adresses <b>@duck.com</b> qui redirigent vers ta vraie boîte mail (ex. pour créer un compte Claude sans donner ton Gmail).
@@ -163,6 +183,7 @@
             <p class="hint tight">Raccourci : <kbd>Ctrl+Maj+D</kbd> génère une adresse et la copie. Clic droit dans n'importe quel champ de saisie
               (y compris dans une fenêtre de connexion) : « Générer une adresse Duck ici » l'insère directement.</p>
           </div>
+                  </div>
         </section>
 
         <!-- ========== Raccourcis ========== -->
