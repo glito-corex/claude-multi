@@ -66,14 +66,28 @@ pub fn ensure(port: u16) -> Res<()> {
         // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP : l'app survit à la fermeture du terminal
         cmd.creation_flags(0x0000_0008 | 0x0000_0200);
     }
-    cmd.spawn()?;
+    let child = cmd.spawn()?;
+    let pid = child.id();
 
+    // On cache la fenêtre dès qu'elle apparaît : l'app reste en arrière-plan, sans rien d'affiché.
     let start = Instant::now();
+    let mut first_hidden: Option<Instant> = None;
+    let mut up = false;
+    let mut tick = 0u32;
     while start.elapsed() < Duration::from_secs(40) {
-        if control_port_up(port) {
+        if crate::win::hide_windows(pid) > 0 && first_hidden.is_none() {
+            first_hidden = Some(Instant::now());
+        }
+        if !up && tick % 5 == 0 {
+            up = control_port_up(port);
+        }
+        // fini quand le port répond et que la fenêtre a été cachée (1,5 s de marge pour les fenêtres tardives)
+        let settled = first_hidden.map_or(false, |t| t.elapsed() > Duration::from_millis(1500));
+        if up && (settled || start.elapsed() > Duration::from_secs(15)) {
             return Ok(());
         }
-        sleep(Duration::from_millis(500));
+        tick += 1;
+        sleep(Duration::from_millis(100));
     }
     Err("Claude Multi a été lancé mais ne répond pas sur le port de contrôle.".into())
 }

@@ -40,5 +40,6 @@ Dans la discussion : `/new` (nouvelle conversation), `/panes`, `/use N`, `/help`
 | `src/chat.rs` | envoi, lecture de la réponse, boucle interactive |
 | `src/install.rs` | `claudemlt install` |
 | `src/ui.rs` | couleurs |
+| `src/win.rs` | cache la fenêtre de l'app au lancement (reste en « Processus en arrière-plan ») |
 
 Compilation locale : `cargo build --release` dans ce dossier (toolchain MSVC requise). Sur GitHub : `.github/workflows/claudemlt.yml`.

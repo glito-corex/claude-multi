@@ -4,6 +4,7 @@ mod chat;
 mod install;
 mod js;
 mod ui;
+mod win;
 
 use cdp::{Res, Target};
 use std::env;
