@@ -9,6 +9,7 @@ const TABS = [
   ['startup', 'Démarrage et session', 'power'],
   ['notifications', 'Notifications', 'bell'],
   ['duck', 'Adresse Duck', 'mail'],
+  ['mcp', 'MCP', 'plug'],
   ['shortcuts', 'Raccourcis', 'keyboard'],
 ];
 const ACCENTS = [['#d97757', 'Orange'], ['#e5a23a', 'Ambre'], ['#7fb069', 'Vert'], ['#4fb3a9', 'Turquoise'], ['#5b9bd5', 'Bleu'], ['#8e7cc3', 'Violet'], ['#d46a9f', 'Rose'], ['#d4574a', 'Rouge'], ['#9a978d', 'Gris']];
@@ -117,6 +118,37 @@ function sync() {
   $('duckBody').hidden = !duckOn;
   renderRam();
   renderDuck();
+  renderMcp();
+}
+
+/* ---------------- MCP : Desktop Commander ON / OFF ---------------- */
+const MCP_STATE = {
+  off: ['', 'Désactivé : rien n\'est chargé ni lancé.'],
+  stopped: ['', 'Arrêté.'],
+  starting: ['wait', 'Démarrage…'],
+  running: ['ok', 'En marche.'],
+  external: ['ok', 'Déjà en marche sur cet ordinateur (lancé en dehors de l\'app).'],
+  error: ['bad', 'Erreur.'],
+};
+
+function renderMcp() {
+  const m = (C && C.mcp) || { enabled: false, state: 'off', message: '', log: [] };
+  const isOn = !!(C && C.settings && C.settings.mcpEnabled);
+  const t = $('mcpToggle');
+  t.classList.toggle('on', isOn);
+  t.setAttribute('aria-checked', isOn ? 'true' : 'false');
+  $('mcpToggleTxt').textContent = isOn ? 'ON' : 'OFF';
+  const [cls, base] = MCP_STATE[isOn ? m.state : 'off'] || MCP_STATE.stopped;
+  $('mcpDot').className = 'mcp-dot ' + cls;
+  $('mcpStatusTxt').textContent = isOn && m.message ? m.message : base;
+  $('mcpBody').hidden = !isOn;
+  const log = $('mcpLog');
+  const text = isOn && m.log && m.log.length ? m.log.join('\n') : '(aucune sortie pour l\'instant)';
+  if (log.textContent !== text) {
+    const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+    log.textContent = text;
+    if (stick) log.scrollTop = log.scrollHeight;
+  }
 }
 
 function apply(c) {
@@ -139,6 +171,18 @@ chg('sleepSel', 'sleepMinutes', (el) => Number(el.value));
 chg('notifyChk', 'notifyDone', (el) => el.checked);
 chg('memChk', 'memguardEnabled', (el) => el.checked);
 chg('duckChk', 'duckEnabled', (el) => el.checked);
+
+// MCP : bouton ON / OFF (l'affichage change tout de suite, le main confirme ensuite)
+on('mcpToggle', 'click', () => {
+  const next = !(C && C.settings && C.settings.mcpEnabled);
+  if (C) {
+    C.settings = { ...C.settings, mcpEnabled: next };
+    C.mcp = next ? { enabled: true, state: 'starting', message: 'Démarrage…', log: [] } : { enabled: false, state: 'off', message: '', log: [] };
+    renderMcp();
+  }
+  api.cfgSet({ mcpEnabled: next });
+});
+on('mcpRestart', 'click', () => { api.mcpRestart(); });
 
 on('resFrac', 'input', () => { sync(); sendReserve(); });
 on('resFloor', 'input', sendReserve);

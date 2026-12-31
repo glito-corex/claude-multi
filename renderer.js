@@ -38,7 +38,17 @@ function renderHeads() {
     n > 1 ? iconBtn('x', 'Fermer ce panneau', () => api.closePane(i)) : null);
     Object.assign(el.style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: S.headH + 'px' });
     return el;
-  }).filter(Boolean));
+  }).filter(Boolean), ...emptyBodies());
+}
+
+/* Un panneau vide n'a pas de page Claude pour recevoir le focus : on pose une zone cliquable sous son en-tête. */
+function emptyBodies() {
+  return S.cells.map((c, i) => {
+    if (S.slots[i] || !c.w) return null;
+    const el = h('div', { class: 'empty-body', onclick: () => api.focusPane(i) });
+    Object.assign(el.style, { left: c.x + 'px', top: (c.y + S.headH) + 'px', width: c.w + 'px', height: Math.max(0, c.h - S.headH) + 'px' });
+    return el;
+  }).filter(Boolean);
 }
 
 /* ---------------- séparateurs (redimensionnement) ----------------

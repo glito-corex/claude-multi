@@ -134,6 +134,7 @@ const DEFAULT_SETTINGS = {
   restoreSession: true,                       // rouvrir la dernière conversation, au même défilement, avec le brouillon
   memguardEnabled: true,                      // garde-fou mémoire (memguard.js + memguard.node) : off = jamais chargé
   duckEnabled: true,                          // adresses Duck (duck.js) : off = jamais chargé
+  mcpEnabled: false,                          // MCP « Desktop Commander » (mcp.js) : ON = lancé avec l'app ; OFF = jamais chargé, jamais lancé
 };
 const MAX_LAYOUTS = 12;
 
@@ -222,6 +223,7 @@ function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
     restoreSession: !(s && s.restoreSession === false),
     memguardEnabled: !(s && s.memguardEnabled === false),
     duckEnabled: !(s && s.duckEnabled === false),
+    mcpEnabled: !!(s && s.mcpEnabled === true),
   };
 }
 
@@ -255,6 +257,23 @@ function duckApi() {
   return duckMod;
 }
 const DUCK_OFF = { enabled: false, connected: false, user: '', login: false, encrypted: false, recent: [] };
+
+/* ------------------------------------------------------------------ */
+/*  MCP : Desktop Commander (code dans mcp.js, chargé seulement si ON)  */
+/*  OFF : le module n'est jamais chargé et aucun processus n'est lancé. */
+/* ------------------------------------------------------------------ */
+let mcpMod = null;
+function mcpApi() {
+  if (!state.settings.mcpEnabled) return null;
+  if (!mcpMod) {
+    mcpMod = require('./mcp').create({
+      onChange: () => { for (const w of workspaces) if (alive(w) && w.settingsView) pushCfg(w); },
+    });
+  }
+  return mcpMod;
+}
+const MCP_OFF = { enabled: false, state: 'off', message: '', since: 0, pid: 0, log: [] };
+const mcpStatus = () => (mcpMod && state.settings.mcpEnabled ? { enabled: true, ...mcpMod.status() } : { ...MCP_OFF, enabled: !!state.settings.mcpEnabled });
 
 /* Dernière conversation d'un compte : adresse, défilement (px depuis le bas) et brouillon en cours. */
 function sanitizeLast(l) {
@@ -930,7 +949,7 @@ function raiseOverlays(ws) {
 /*  panneau ne reçoit ni clic, ni molette, ni frappe tant qu'elle est   */
 /*  ouverte. Fermeture : ✕, Échap, ou clic à côté.                      */
 /* ------------------------------------------------------------------ */
-const SETTINGS_TABS = ['appearance', 'memory', 'sleep', 'startup', 'notifications', 'duck', 'shortcuts'];
+const SETTINGS_TABS = ['appearance', 'memory', 'sleep', 'startup', 'notifications', 'duck', 'mcp', 'shortcuts'];
 
 function cfgPayload(ws) {
   return {
@@ -939,6 +958,7 @@ function cfgPayload(ws) {
     accent: state.settings.accent,
     ram: memguard.info(),
     duck: duckMod && state.settings.duckEnabled ? { enabled: true, ...duckMod.status() } : { ...DUCK_OFF, enabled: !!state.settings.duckEnabled, connected: !!(state.settings.duckEnabled && state.duck), user: state.settings.duckEnabled && state.duck ? state.duck.user : '', recent: state.settings.duckEnabled && state.duck ? [...state.duck.recent] : [] },
+    mcp: mcpStatus(),
     tab: ws ? ws.settingsTab : 'appearance',
   };
 }
@@ -1824,6 +1844,8 @@ function shortcut(ws, input) {
   } else if (key === 'tab') {
     const n = ws.slots.length;
     actions.focusPane(ws, (ws.focus + (shift ? n - 1 : 1)) % n);
+  } else if (!shift && key === 't') {
+    actions.addPane(ws);                             // nouveau panneau (4 max, ignoré au-delà)
   } else if (!shift && key === 'n') {
     actions.newWindow(ws);
   } else if (!shift && (key === ',' || code === 'Comma')) {
@@ -2029,6 +2051,7 @@ function payload(ws) {
     minH: MIN_H,
     winIndex: winNumber(ws),                 // n° de cette fenêtre
     winCount: workspaces.length,
+    maxWin: MAX_WINDOWS,
     elsewhere,                               // comptes ouverts dans d'autres fenêtres
     solo: elsewhere.map((e) => e.id),
     settings: state.settings,
@@ -2252,6 +2275,13 @@ const actions = {
     }
     applyMemSettings();
     if (before.duckEnabled && !state.settings.duckEnabled && duckMod) duckMod.closeLogin();
+    if (!before.mcpEnabled && state.settings.mcpEnabled) {                // ON : on charge mcp.js et on lance Desktop Commander
+      const m = mcpApi();
+      if (m) m.start().catch(() => {});
+    } else if (before.mcpEnabled && !state.settings.mcpEnabled && mcpMod) {   // OFF : on l'arrête, puis le module est déchargé
+      const m = mcpMod;
+      m.stop().catch(() => {}).then(() => { if (!state.settings.mcpEnabled && mcpMod === m) { mcpMod = null; for (const w of workspaces) if (alive(w) && w.settingsView) pushCfg(w); } });
+    }
     if (before.theme !== state.settings.theme || before.accent !== state.settings.accent) applyTheme();
     if (before.runInTray !== state.settings.runInTray) ensureTray();
     if (before.openAtLogin !== state.settings.openAtLogin) applyLogin();
@@ -2724,6 +2754,15 @@ if (!app.requestSingleInstanceLock()) {
       if (alive(ws)) pushCfg(ws);
       return r;
     });
+    // MCP : relancer Desktop Commander (seulement si le bouton est sur ON)
+    ipcMain.handle('cfg:mcpRestart', async (e) => {
+      const ws = ofSettings(e);
+      if (!ws) return null;
+      const m = mcpApi();
+      if (!m) return { ok: false, error: 'disabled' };
+      m.restart().catch(() => {});
+      return { ok: true };
+    });
     ipcMain.handle('cfg:close', (e) => { const ws = ofSettings(e); if (ws) closeSettings(ws); return null; });
     handle('pane:sleep', actions.sleepPane);
     handle('pane:wake', actions.wakePane);
@@ -2758,6 +2797,8 @@ if (!app.requestSingleInstanceLock()) {
     captureTimer.unref();
 
     openInitialWindows(snaps);
+    // MCP : bouton sur ON → Desktop Commander se lance avec l'app (sur OFF : mcp.js n'est même pas chargé)
+    { const m = mcpApi(); if (m) m.start().catch(() => {}); }
     // lancé avec Windows : on démarre dans la zone de notification
     if (process.argv.includes('--hidden') && tray) liveWindows().forEach((w) => { try { w.win.hide(); } catch { /* ignore */ } });
 
@@ -2772,6 +2813,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     clearTimeout(saveTimer);
+    if (mcpMod) mcpMod.stopSync(); // Desktop Commander lancé par l'app s'arrête avec elle (jamais une instance lancée ailleurs)
     if (quitting) return;
     writeState();                  // l'état est écrit AVANT que les fenêtres ne se ferment
     quitting = true;

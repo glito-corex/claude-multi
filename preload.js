@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   assign: (id) => ipcRenderer.invoke('pane:assign', id),
   focusPane: (i) => ipcRenderer.invoke('pane:focus', i),
   addPane: () => ipcRenderer.invoke('pane:add'),
+  newWindow: () => ipcRenderer.invoke('window:new'),
   closePane: (i) => ipcRenderer.invoke('pane:close', i),
   detachPane: (i) => ipcRenderer.invoke('pane:detach', i),
 
@@ -64,6 +65,7 @@ contextBridge.exposeInMainWorld('api', {
   duckOpenLogin: () => ipcRenderer.invoke('cfg:duckOpenLogin'),
   duckLogout: () => ipcRenderer.invoke('cfg:duckLogout'),
   duckGenerate: () => ipcRenderer.invoke('cfg:duckGenerate'),
+  mcpRestart: () => ipcRenderer.invoke('cfg:mcpRestart'),                                  // (page des paramètres seulement)
   onCfg: (cb) => ipcRenderer.on('cfg', (_e, c) => cb(c)),
   getRam: () => ipcRenderer.invoke('ram:get'),
   onRam: (cb) => ipcRenderer.on('ram', (_e, r) => cb(r)),

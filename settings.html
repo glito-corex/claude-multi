@@ -186,12 +186,41 @@
                   </div>
         </section>
 
+        <!-- ========== MCP ========== -->
+        <section class="page" data-tab="mcp">
+          <div class="card">
+            <div class="mcp-head">
+              <div class="mcp-name">
+                <b>Desktop Commander</b>
+                <small>Donne à Claude l'accès à cet ordinateur (fichiers, terminal). Lancé en même temps que l'app.</small>
+              </div>
+              <button type="button" id="mcpToggle" class="onoff" role="switch" aria-checked="false" aria-label="Desktop Commander">
+                <span class="onoff-knob"></span><span class="onoff-txt" id="mcpToggleTxt">OFF</span>
+              </button>
+            </div>
+            <div class="mcp-status" id="mcpStatus"><i class="mcp-dot" id="mcpDot"></i><span id="mcpStatusTxt">Désactivé</span></div>
+            <p class="hint tight">
+              <b>ON</b> : Desktop Commander démarre (caché) à chaque lancement de Claude Multi et s'arrête avec lui.<br />
+              <b>OFF</b> : il n'est pas chargé du tout, aucun processus n'est lancé et rien n'est utilisé.
+            </p>
+          </div>
+          <div id="mcpBody" hidden>
+            <div class="card">
+              <h3>Journal</h3>
+              <pre id="mcpLog" class="mcp-log"></pre>
+              <div class="frow"><button type="button" id="mcpRestart" class="btn">Relancer Desktop Commander</button></div>
+              <p class="hint tight">Commande lancée : <i>npx --yes @wonderwhy-er/desktop-commander@latest remote</i> (Node.js doit être installé).</p>
+            </div>
+          </div>
+        </section>
+
         <!-- ========== Raccourcis ========== -->
         <section class="page" data-tab="shortcuts">
           <div class="card">
             <h3>Panneaux</h3>
             <div class="keys">
               <div class="krow"><kbd>Ctrl+1…4</kbd><span>Aller au panneau 1 à 4</span></div>
+              <div class="krow"><kbd>Ctrl+T</kbd><span>Ajouter un nouveau panneau (4 maximum)</span></div>
               <div class="krow"><kbd>Ctrl+Tab</kbd><span>Panneau suivant (Maj : précédent)</span></div>
               <div class="krow"><kbd>Ctrl+Maj+Entrée</kbd><span>Mode focus : agrandir / réduire le panneau actif</span></div>
               <div class="krow"><kbd>Ctrl+Maj+P</kbd><span>Épingler / détacher le panneau (jamais en veille)</span></div>

@@ -277,7 +277,7 @@ function renderLayouts() {
       iconBtn('pencil', 'Renommer', () => { renamingLayout = l.id; layoutRenameValue = l.name; renderLayouts(); }),
       iconBtn('trash-2', 'Supprimer la disposition', () => api.deleteLayout(l.id), 'danger')));
   });
-  $('layouts').replaceChildren(...(rows.length ? rows : [h('div', { class: 'note' }, 'Aucune disposition. Arrange tes panneaux, donne un nom, et retrouve-les en un clic.')]));
+  $('layouts').replaceChildren(...(rows.length ? rows : [h('div', { class: 'note' }, 'Aucune disposition')]));
 }
 $('layForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -321,10 +321,14 @@ function render() {
     btn.replaceChildren(icon('plus', 14), ` Ajouter un panneau (${label})`);
   }
   btn.disabled = S.slots.length >= S.max;
+  const nw = $('newWin');
+  if (!nw.firstChild) nw.replaceChildren(icon('app-window', 14), ' Nouvelle fenêtre');
+  nw.disabled = S.winCount >= S.maxWin;
 }
 
 $('toggle').addEventListener('click', () => api.togglePanel());
 $('addPane').addEventListener('click', () => api.addPane());
+$('newWin').addEventListener('click', () => api.newWindow());
 $('castBtn').addEventListener('click', () => api.castToggle());
 $('addForm').addEventListener('submit', (e) => {
   e.preventDefault();

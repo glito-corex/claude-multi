@@ -28,6 +28,7 @@
       "preload.js",
       "ddg-bridge.js",
       "duck.js",
+      "mcp.js",
       "index.html",
       "style.css",
       "renderer.js",
